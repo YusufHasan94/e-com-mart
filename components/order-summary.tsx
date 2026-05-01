@@ -1,6 +1,7 @@
 "use client"
 
 import { useCart } from "@/contexts/cart-context"
+import { useCurrency } from "@/contexts/currency-context"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
@@ -12,6 +13,7 @@ interface OrderSummaryProps {
 
 export function OrderSummary({ taxAmount = 0 }: OrderSummaryProps) {
   const { state } = useCart()
+  const { convertAndFormatPriceSync } = useCurrency()
 
   const subtotal = state.total
   const shipping = subtotal > 50 ? 0 : 9.99
@@ -36,7 +38,7 @@ export function OrderSummary({ taxAmount = 0 }: OrderSummaryProps) {
                   </Badge>
                 </div>
               </div>
-              <p className="font-medium text-sm">${item.price}</p>
+              <p className="font-medium text-sm">{convertAndFormatPriceSync(item.price)}</p>
             </div>
           ))}
         </div>
@@ -53,26 +55,26 @@ export function OrderSummary({ taxAmount = 0 }: OrderSummaryProps) {
         <div className="space-y-3">
           <div className="flex justify-between text-sm">
             <span>Subtotal ({state.itemCount} items)</span>
-            <span>${subtotal.toFixed(2)}</span>
+            <span>{convertAndFormatPriceSync(subtotal)}</span>
           </div>
           <div className="flex justify-between text-sm">
             <span>Shipping</span>
-            <span>{shipping === 0 ? "Free" : `$${shipping.toFixed(2)}`}</span>
+            <span>{shipping === 0 ? "Free" : convertAndFormatPriceSync(shipping)}</span>
           </div>
           <div className="flex justify-between text-sm">
             <span>Tax</span>
-            <span>${taxAmount.toFixed(2)}</span>
+            <span>{convertAndFormatPriceSync(taxAmount)}</span>
           </div>
           {discount > 0 && (
             <div className="flex justify-between text-sm text-green-600 dark:text-green-400">
               <span>Discount</span>
-              <span>-${discount.toFixed(2)}</span>
+              <span>-{convertAndFormatPriceSync(discount)}</span>
             </div>
           )}
           <Separator />
           <div className="flex justify-between font-medium">
             <span>Total</span>
-            <span>${total.toFixed(2)}</span>
+            <span>{convertAndFormatPriceSync(total)}</span>
           </div>
         </div>
 

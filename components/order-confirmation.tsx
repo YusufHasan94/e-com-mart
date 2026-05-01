@@ -3,6 +3,7 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { useCurrency } from "@/contexts/currency-context"
 import Link from "next/link"
 
 interface OrderConfirmationProps {
@@ -26,6 +27,7 @@ export function OrderConfirmation({
   discount = 0,
   taxAmount = 0
 }: OrderConfirmationProps) {
+  const { convertAndFormatPriceSync } = useCurrency()
   const currentDate = new Date().toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
@@ -122,23 +124,23 @@ export function OrderConfirmation({
                     </Link>
                     <span className="font-bold ml-1">× 1</span>
                   </td>
-                  <td className="p-4 font-medium">${item.price.toFixed(2)}</td>
+                  <td className="p-4 font-medium">{convertAndFormatPriceSync(item.price)}</td>
                 </tr>
               ))}
               <tr className="text-sm">
                 <td className="p-4 font-bold">Subtotal:</td>
-                <td className="p-4 font-medium">${subtotal.toFixed(2)}</td>
+                <td className="p-4 font-medium">{convertAndFormatPriceSync(subtotal)}</td>
               </tr>
               {discount > 0 && (
                 <tr className="text-sm text-green-600 dark:text-green-400">
                   <td className="p-4 font-bold">Discount:</td>
-                  <td className="p-4 font-medium">-${discount.toFixed(2)}</td>
+                  <td className="p-4 font-medium">-{convertAndFormatPriceSync(discount)}</td>
                 </tr>
               )}
               {taxAmount > 0 && (
                 <tr className="text-sm">
                   <td className="p-4 font-bold">Tax:</td>
-                  <td className="p-4 font-medium">${taxAmount.toFixed(2)}</td>
+                  <td className="p-4 font-medium">{convertAndFormatPriceSync(taxAmount)}</td>
                 </tr>
               )}
               <tr className="text-sm">
@@ -147,7 +149,7 @@ export function OrderConfirmation({
               </tr>
               <tr className="text-sm border-t-2">
                 <td className="p-4 font-bold">Total:</td>
-                <td className="p-4 font-bold">${total.toFixed(2)}</td>
+                <td className="p-4 font-bold">{convertAndFormatPriceSync(total)}</td>
               </tr>
             </tbody>
           </table>

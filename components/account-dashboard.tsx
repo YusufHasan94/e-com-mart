@@ -87,11 +87,13 @@ import { SidebarContent } from "@/components/sidebar-content"
 
 import { ProfileSettings } from "@/components/profile-settings"
 import { apiService } from "@/lib/api-service"
+import { useCurrency } from "@/contexts/currency-context"
 
 export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: string }) {
   const { user, token, isLoading } = useAuth()
   const { toast } = useToast()
   const router = useRouter()
+  const { convertAndFormatPriceSync, selectedCurrency, currencySymbol } = useCurrency()
 
   // Define seller-only tabs
   const sellerOnlyTabs = ["offers-list", "sales-history", "requested-products", "wholesale-bids"]
@@ -788,7 +790,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
               }}
               expandedMenu={expandedMenu}
               setExpandedMenu={setExpandedMenu}
-              walletBalance={wallet ? `${wallet.currency} ${wallet.balance.toFixed(2)}` : undefined}
+              walletBalance={wallet ? convertAndFormatPriceSync(wallet.balance) : undefined}
             />
           </SheetContent>
         </Sheet>
@@ -801,7 +803,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
           onTabChange={setActiveTab}
           expandedMenu={expandedMenu}
           setExpandedMenu={setExpandedMenu}
-          walletBalance={wallet ? `${wallet.currency} ${wallet.balance.toFixed(2)}` : undefined}
+          walletBalance={wallet ? convertAndFormatPriceSync(wallet.balance) : undefined}
         />
       </aside>
 
@@ -825,7 +827,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                   { label: "Completed", value: dashboardData?.stats?.completed_orders || 0, icon: CheckCircle2 },
                   { label: "Pending", value: dashboardData?.stats?.pending_orders || 0, icon: Clock },
                   { label: "Canceled", value: dashboardData?.stats?.canceled_orders || 0, icon: XCircle },
-                  { label: "Total Spent", value: `${wallet?.currency || "$"} ${dashboardData?.stats?.total_spent || "0.00"}`, icon: CreditCard },
+                  { label: "Total Spent", value: convertAndFormatPriceSync(Number(dashboardData?.stats?.total_spent || 0)), icon: CreditCard },
                 ].map((stat, i) => (
                   <Card key={i} className="border border-border bg-card">
                     <CardContent className="p-6">
@@ -852,7 +854,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                       <div>
                         <p className="text-muted-foreground text-sm font-medium">Wallet Balance</p>
                         <h2 className="text-3xl font-bold mt-2">
-                          {dashboardLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : `${wallet?.currency || "$"} ${dashboardData?.wallet?.balance || "0.00"}`}
+                          {dashboardLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : convertAndFormatPriceSync(Number(dashboardData?.wallet?.balance || 0))}
                         </h2>
                       </div>
                     </div>
@@ -1312,9 +1314,9 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                         </div>
                         <CardContent className="p-3">
                           <h3 className="font-medium text-sm line-clamp-1">{product.title}</h3>
-                          <p className="text-primary font-bold mt-1">
-                            {product.lowest_price?.symbol || "$"}{typeof product.lowest_price === 'object' ? product.lowest_price?.price : product.lowest_price || "0.00"}
-                          </p>
+                          <div className="font-bold text-primary mt-1">
+                            {convertAndFormatPriceSync(typeof product.lowest_price === 'object' ? product.lowest_price?.price : product.lowest_price || 0)}
+                          </div>
                         </CardContent>
                       </Card>
                     );
@@ -1359,7 +1361,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                               </Badge>
                             </TableCell>
                             <TableCell className="px-4 py-3 font-semibold text-primary">
-                              {alert.currency_symbol || "$"}{alert.target_price || "0.00"}
+                              {convertAndFormatPriceSync(alert.target_price || 0)}
                             </TableCell>
                             <TableCell className="px-4 py-3">
                               <Badge variant={alert.is_active ? "default" : "secondary"}>
@@ -1406,10 +1408,9 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                       </Tooltip>
                     </div>
                     <div className="flex items-baseline gap-1">
-                      <span className="text-3xl sm:text-4xl font-bold text-primary">
-                        {wallet?.currency === "USD" ? "$" : wallet?.currency}
-                        {(wallet?.balance || 0).toFixed(2)}
-                      </span>
+                      <div className="text-3xl font-bold flex items-end">
+                        {convertAndFormatPriceSync(Number(wallet?.balance || 0))}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -1551,7 +1552,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                                     </TableCell>
                                     <TableCell className={`text-sm sm:text-sm md:text-sm px-2 sm:px-3 md:px-4 py-2 sm:py-2.5 font-semibold ${transaction.value >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                       }`}>
-                                      ${transaction.value >= 0 ? "+" : ""}{transaction.value.toFixed(2)}
+                                      {transaction.value >= 0 ? "+" : ""}{convertAndFormatPriceSync(transaction.value)}
                                     </TableCell>
                                   </TableRow>
                                 ))
@@ -2165,63 +2166,65 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                                       No offers found
                                     </TableCell>
                                   </TableRow>
-                                ) : sellerOffers.map((offer) => (
-                                  <TableRow key={offer.id} className="border-border hover:bg-accent">
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded flex items-center justify-center text-white font-bold text-xs bg-primary`}>
-                                          {/* We can use product image here ideally */}
-                                          {offer.product?.title?.substring(0, 2).toUpperCase() || "IT"}
+                                ) : (
+                                  sellerOffers.map((offer) => (
+                                    <TableRow key={offer.id} className="border-border hover:bg-accent">
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <div className="flex items-center gap-3">
+                                          <div className={`w-10 h-10 rounded flex items-center justify-center text-white font-bold text-xs bg-primary`}>
+                                            {/* We can use product image here ideally */}
+                                            {offer.product?.title?.substring(0, 2).toUpperCase() || "IT"}
+                                          </div>
+                                          <span className="text-sm font-medium text-foreground">{offer.product?.title || 'Unknown Product'}</span>
                                         </div>
-                                        <span className="text-sm font-medium text-foreground">{offer.product?.title || 'Unknown Product'}</span>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      {/* <Grid3x3 className="h-4 w-4 text-muted-foreground" /> */}
-                                      <span className="text-sm">{offer.product?.platform || "PC"}</span>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <span className="text-sm text-foreground">{offer.product?.region || "Global"}</span>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      {offer.keys_count > 0 ? <Key className="h-4 w-4 text-primary" /> : <Key className="h-4 w-4 text-muted-foreground" />}
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <span className="text-sm font-medium text-foreground">{offer.keys_count || 0}</span>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-sm font-semibold text-foreground">€{offer.price}</span>
-                                        <button className="text-muted-foreground hover:text-foreground">
-                                          <Edit className="h-3 w-3" />
-                                        </button>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <span className="text-sm text-muted-foreground">{offer.wholesale_price || "-"}</span>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <span className="text-sm text-muted-foreground">{new Date(offer.updated_at).toLocaleDateString()}</span>
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <AlertCircle className={`h-4 w-4 ${offer.status === 'active' ? 'text-green-500' : 'text-muted-foreground'}`} />
-                                    </TableCell>
-                                    <TableCell className="px-3 sm:px-4 py-3">
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        {/* <Grid3x3 className="h-4 w-4 text-muted-foreground" /> */}
+                                        <span className="text-sm">{offer.product?.platform || "PC"}</span>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <span className="text-sm text-foreground">{offer.product?.region || "Global"}</span>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        {offer.keys_count > 0 ? <Key className="h-4 w-4 text-primary" /> : <Key className="h-4 w-4 text-muted-foreground" />}
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <span className="text-sm font-medium text-foreground">{offer.keys_count || 0}</span>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-sm font-semibold text-foreground">{convertAndFormatPriceSync(offer.price)}</span>
                                           <button className="text-muted-foreground hover:text-foreground">
-                                            <MoreVertical className="h-4 w-4" />
+                                            <Edit className="h-3 w-3" />
                                           </button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="bg-popover border-border">
-                                          <DropdownMenuItem>Edit</DropdownMenuItem>
-                                          <DropdownMenuItem>Manage Keys</DropdownMenuItem>
-                                          <DropdownMenuItem className="text-red-600">Delete</DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
+                                        </div>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <span className="text-sm text-muted-foreground">{offer.wholesale_price ? convertAndFormatPriceSync(offer.wholesale_price) : "-"}</span>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <span className="text-sm text-muted-foreground">{new Date(offer.updated_at).toLocaleDateString()}</span>
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <AlertCircle className={`h-4 w-4 ${offer.status === 'active' ? 'text-green-500' : 'text-muted-foreground'}`} />
+                                      </TableCell>
+                                      <TableCell className="px-3 sm:px-4 py-3">
+                                        <DropdownMenu>
+                                          <DropdownMenuTrigger asChild>
+                                            <button className="text-muted-foreground hover:text-foreground">
+                                              <MoreVertical className="h-4 w-4" />
+                                            </button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent align="end" className="bg-popover border-border">
+                                            <DropdownMenuItem>Edit</DropdownMenuItem>
+                                            <DropdownMenuItem>Manage Keys</DropdownMenuItem>
+                                            <DropdownMenuItem className="text-red-600">Delete</DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                        </DropdownMenu>
+                                      </TableCell>
+                                    </TableRow>
+                                  ))
+                                )}
                               </TableBody>
                             </Table>
                           </div>
@@ -3610,7 +3613,7 @@ export function AccountDashboard({ initialTab = "dashboard" }: { initialTab?: st
                                             <div className="flex items-center justify-between pt-2 border-t border-border">
                                               <div className="space-y-1">
                                                 <p className="text-sm text-muted-foreground">Qty: {currentQty}</p>
-                                                <p className="text-sm text-muted-foreground">Price: €{currentPrice.toFixed(2)}</p>
+                                                <p className="text-sm text-muted-foreground">{convertAndFormatPriceSync(currentPrice)}</p>
                                               </div>
                                               <Button
                                                 className="bg-primary hover:bg-primary/90 text-primary-foreground"

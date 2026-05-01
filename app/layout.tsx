@@ -5,7 +5,7 @@ import { Suspense } from "react"
 import { CartProvider } from "@/contexts/cart-context"
 import { AuthProvider } from "@/contexts/auth-context"
 import { CurrencyProvider } from "@/contexts/currency-context"
-import { ThemeProvider } from "@/contexts/theme-context"
+import { ThemeProvider } from "@/components/theme-provider"
 import { TopLoader } from "@/components/top-loader"
 import { Header } from "@/components/header"
 import "./globals.css"
@@ -36,7 +36,12 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`font-sans ${roboto.variable} ${robotoMono.variable} antialiased`} suppressHydrationWarning>
         <TopLoader />
-        <ThemeProvider>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange={false}
+        >
           <AuthProvider>
             <CurrencyProvider>
               <CartProvider>

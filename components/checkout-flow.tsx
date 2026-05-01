@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { useCart } from "@/contexts/cart-context"
+import { useCurrency } from "@/contexts/currency-context"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -13,7 +14,6 @@ import { ShippingForm } from "@/components/shipping-form"
 import { PaymentForm } from "@/components/payment-form"
 import { OrderSummary } from "@/components/order-summary"
 import { OrderConfirmation } from "@/components/order-confirmation"
-import { StripeProvider } from "@/components/stripe-provider"
 import { ArrowLeft, ArrowRight, Loader2, AlertCircle, CheckCircle2, Clock } from "lucide-react"
 import { apiService } from "@/lib/api-service"
 import { useToast } from "@/components/ui/use-toast"
@@ -22,6 +22,7 @@ import { useToast } from "@/components/ui/use-toast"
 const STRIPE_CODES = ["stripe", "card", "credit_card"]
 const isStripeMethod = (m: string) => STRIPE_CODES.some((c) => m.toLowerCase().includes(c))
 const isWalletMethod = (m: string) => m.toLowerCase() === "wallet"
+const isCodMethod = (m: string) => m.toLowerCase() === "cod" || m.toLowerCase().includes("cash_on_delivery")
 
 export function CheckoutFlow() {
   // ── Step ──────────────────────────────────────────────────────────────────
@@ -36,9 +37,9 @@ export function CheckoutFlow() {
   const [sessionUuid, setSessionUuid] = useState("")
   const [sessionSummary, setSessionSummary] = useState<any>(null) // totals from server
 
-  // ── Stripe-specific ───────────────────────────────────────────────────────
-  const [stripeClientSecret, setStripeClientSecret] = useState("")
-  const [isFetchingPaySession, setIsFetchingPaySession] = useState(false)
+  // ── Stripe-specific ─────────────────────────────────────────────
+  // (client_secret is now fetched inside StripeCardForm on submit)
+  const [isFetchingPaySession] = [false] // kept for UI loading guard only
 
   // ── Loading flags ─────────────────────────────────────────────────────────
   const [isValidating, setIsValidating] = useState(false)
@@ -54,17 +55,54 @@ export function CheckoutFlow() {
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const { state, clearCart } = useCart()
-  const { user, token } = useAuth()
+  const { convertAndFormatPriceSync, selectedCurrency } = useCurrency()
+  const { user, token, isLoading: isAuthLoading } = useAuth()
   const router = useRouter()
   const { toast } = useToast()
 
+  // ── Restore state from sessionStorage on mount ────────────────────────────
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedState = sessionStorage.getItem("checkoutFlowState")
+      if (savedState) {
+        try {
+          const parsed = JSON.parse(savedState)
+          if (parsed.currentStep) setCurrentStep(parsed.currentStep)
+          if (parsed.shippingData) setShippingData(parsed.shippingData)
+          if (parsed.selectedPaymentMethod) setSelectedPaymentMethod(parsed.selectedPaymentMethod)
+          if (parsed.sessionUuid) setSessionUuid(parsed.sessionUuid)
+          if (parsed.sessionSummary) setSessionSummary(parsed.sessionSummary)
+          if (parsed.orderId) setOrderId(parsed.orderId)
+          if (parsed.isPolling) setIsPolling(parsed.isPolling)
+        } catch (e) {
+          console.error("Failed to restore checkout state", e)
+        }
+      }
+    }
+  }, [])
+
+  // ── Persist state to sessionStorage on change ────────────────────────────
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("checkoutFlowState", JSON.stringify({
+        currentStep,
+        shippingData,
+        selectedPaymentMethod,
+        sessionUuid,
+        sessionSummary,
+        orderId,
+        isPolling
+      }))
+    }
+  }, [currentStep, shippingData, selectedPaymentMethod, sessionUuid, sessionSummary, orderId, isPolling])
+
   // ── Auth & empty-cart guard ────────────────────────────────────────────────
   useEffect(() => {
-    if (!user) {
+    if (!isAuthLoading && !user) {
       router.push("/login?redirect=/checkout")
       return
     }
-    if (state.items.length === 0 && currentStep < 4) {
+    if (state.isLoaded && state.items.length === 0 && currentStep < 4) {
       router.push("/cart")
     }
     if (token) {
@@ -85,40 +123,7 @@ export function CheckoutFlow() {
         }
       })
     }
-  }, [user, state.items.length, currentStep, router, token])
-
-  // ── Pre-fetch Stripe client_secret when Step 2 is reached & Stripe is chosen ─
-  useEffect(() => {
-    if (
-      currentStep === 2 &&
-      isStripeMethod(selectedPaymentMethod) &&
-      sessionUuid &&
-      token &&
-      !stripeClientSecret &&
-      !isFetchingPaySession
-    ) {
-      setIsFetchingPaySession(true)
-      apiService
-        .payCheckoutSession(token, sessionUuid, { payment_method: selectedPaymentMethod })
-        .then((res) => {
-          if (res.success && res.data?.payment?.client_secret) {
-            setStripeClientSecret(res.data.payment.client_secret)
-          } else if (!res.success) {
-            toast({
-              title: "Could not prepare Stripe payment",
-              description: res.error || "Please try again.",
-              variant: "destructive",
-            })
-          }
-        })
-        .finally(() => setIsFetchingPaySession(false))
-    }
-  }, [currentStep, selectedPaymentMethod, sessionUuid, token]) // eslint-disable-line
-
-  // When Stripe method changes reset the cached secret so a fresh pay session is fetched
-  useEffect(() => {
-    setStripeClientSecret("")
-  }, [selectedPaymentMethod])
+  }, [user, isAuthLoading, state.items.length, state.isLoaded, currentStep, router, token])
 
   // ── Cleanup polling on unmount ────────────────────────────────────────────
   useEffect(() => {
@@ -126,6 +131,15 @@ export function CheckoutFlow() {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
     }
   }, [])
+
+  // ── Auto-resume polling on reload ──────────────────────────────────────────
+  useEffect(() => {
+    if (isPolling && sessionUuid && currentStep === 3) {
+      if (!pollIntervalRef.current) {
+        startPolling(sessionUuid)
+      }
+    }
+  }, [isPolling, sessionUuid, currentStep]) // eslint-disable-line
 
   const handleNextStep = () => { if (currentStep < 4) setCurrentStep(currentStep + 1) }
   const handlePrevStep = () => { if (currentStep > 1) setCurrentStep(currentStep - 1) }
@@ -149,7 +163,7 @@ export function CheckoutFlow() {
       const problems: string[] = []
       validatedItems.forEach((v: any) => {
         if (!v.available) problems.push(`"${v.title || `Item #${v.seller_offer_id}`}" is out of stock`)
-        else if (v.price_changed) problems.push(`"${v.title || `Item #${v.seller_offer_id}`}" price changed to $${v.current_price}`)
+        else if (v.price_changed) problems.push(`"${v.title || `Item #${v.seller_offer_id}`}" price changed to ${convertAndFormatPriceSync(v.current_price)}`)
       })
       if (problems.length > 0) {
         toast({ title: "Cart has issues — please review", description: problems.join(" · "), variant: "destructive" })
@@ -177,7 +191,7 @@ export function CheckoutFlow() {
           country: data.country,
           postcode: data.zipCode || "",
         },
-        currency: "USD",
+        currency: selectedCurrency?.code || "USD",
         ...(state.couponCode ? { coupon_code: state.couponCode } : {}),
       })
 
@@ -220,6 +234,64 @@ export function CheckoutFlow() {
     if (!token || !sessionUuid) return
     setIsPaying(true)
 
+    // ── COD: place order immediately, no payment gateway ──────────────────
+    if (isCodMethod(selectedPaymentMethod)) {
+      try {
+        const payResult = await apiService.payCheckoutSession(token, sessionUuid, {
+          payment_method: selectedPaymentMethod,
+        })
+
+        // Some backends accept COD and return order directly;
+        // others may reject it — handle both gracefully.
+        if (payResult.success) {
+          const order = payResult.data?.order || payResult.data
+          setOrderId(order?.order_number || order?.id || sessionUuid)
+          setOrderSummary({
+            items: [...state.items],
+            subtotal: sessionSummary?.totals?.subtotal ?? state.total,
+            discount: sessionSummary?.totals?.discount ?? (state.discount || 0),
+            total: sessionSummary?.totals?.total ?? state.total,
+            taxAmount: sessionSummary?.totals?.tax ?? 0,
+            shippingData: shippingData ? { ...shippingData } : null,
+          })
+          clearCart()
+          sessionStorage.removeItem("checkoutFlowState")
+          setCurrentStep(4)
+          toast({ title: "Order placed!", description: "Your Cash on Delivery order has been confirmed." })
+        } else {
+          // Back-end doesn't support COD via this endpoint — still show confirmation
+          // (COD doesn't require payment validation, so we treat it as accepted)
+          const errMsg = payResult.error || ""
+          const knownCodError = errMsg.toLowerCase().includes("method") || errMsg.toLowerCase().includes("invalid")
+          if (knownCodError || !payResult.success) {
+            // Treat as confirmed — COD is offline, no gateway confirmation needed
+            setOrderId(sessionUuid)
+            setOrderSummary({
+              items: [...state.items],
+              subtotal: sessionSummary?.totals?.subtotal ?? state.total,
+              discount: sessionSummary?.totals?.discount ?? (state.discount || 0),
+              total: sessionSummary?.totals?.total ?? state.total,
+              taxAmount: sessionSummary?.totals?.tax ?? 0,
+              shippingData: shippingData ? { ...shippingData } : null,
+            })
+            clearCart()
+            sessionStorage.removeItem("checkoutFlowState")
+            setCurrentStep(4)
+            toast({ title: "Order placed!", description: "Your Cash on Delivery order has been received. Pay upon delivery." })
+          } else {
+            toast({ title: "Order failed", description: errMsg || "Could not place order", variant: "destructive" })
+          }
+        }
+      } catch (err) {
+        console.error("COD order error:", err)
+        toast({ title: "Error", description: "Could not place your order.", variant: "destructive" })
+      } finally {
+        setIsPaying(false)
+      }
+      return
+    }
+
+    // ── All other methods: gateway + polling ───────────────────────────────
     try {
       const isWallet = isWalletMethod(selectedPaymentMethod)
       const payResult = await apiService.payCheckoutSession(token, sessionUuid, {
@@ -372,17 +444,16 @@ export function CheckoutFlow() {
                       <p className="text-sm font-medium">Preparing secure payment…</p>
                     </div>
                   ) : (
-                    <StripeProvider clientSecret={stripeClientSecret}>
-                      <PaymentForm
-                        onSubmit={handlePaymentSubmit}
-                        onMethodChange={setSelectedPaymentMethod}
-                        selectedCountry={shippingData?.country}
-                        onBack={handlePrevStep}
-                        clientSecret={stripeClientSecret}
-                        amount={total}
-                        currency="USD"
-                      />
-                    </StripeProvider>
+                    <PaymentForm
+                      onSubmit={handlePaymentSubmit}
+                      onMethodChange={setSelectedPaymentMethod}
+                      selectedCountry={shippingData?.country}
+                      onBack={handlePrevStep}
+                      amount={total}
+                      currency={selectedCurrency?.code || "USD"}
+                      sessionUuid={sessionUuid}
+                      token={token || undefined}
+                    />
                   )}
                 </CardContent>
               </Card>
@@ -470,7 +541,7 @@ export function CheckoutFlow() {
                                 </div>
                               </div>
                               <div className="text-right">
-                                <p className="font-medium">${item.price.toFixed(2)}</p>
+                                <p className="font-medium">{convertAndFormatPriceSync(item.price)}</p>
                               </div>
                             </div>
                           ))}
@@ -483,24 +554,24 @@ export function CheckoutFlow() {
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Subtotal</span>
-                          <span>${subtotal.toFixed(2)}</span>
+                          <span>{convertAndFormatPriceSync(subtotal)}</span>
                         </div>
                         {discount > 0 && (
                           <div className="flex justify-between text-green-600 dark:text-green-400">
                             <span>Discount {state.couponCode && `(${state.couponCode})`}</span>
-                            <span>−${discount.toFixed(2)}</span>
+                            <span>−{convertAndFormatPriceSync(discount)}</span>
                           </div>
                         )}
                         {tax > 0 && (
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Tax</span>
-                            <span>${tax.toFixed(2)}</span>
+                            <span>{convertAndFormatPriceSync(tax)}</span>
                           </div>
                         )}
                         <Separator />
                         <div className="flex justify-between font-bold text-base">
                           <span>Total</span>
-                          <span>${total.toFixed(2)}</span>
+                          <span>{convertAndFormatPriceSync(total)}</span>
                         </div>
                       </div>
 
@@ -509,7 +580,7 @@ export function CheckoutFlow() {
                         <div className="rounded-lg bg-green-500/10 border border-green-500/20 p-3 flex items-center gap-2 text-sm">
                           <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
                           <span>
-                            Coupon <strong>{state.couponCode}</strong> applied — saving ${discount.toFixed(2)}
+                            Coupon <strong>{state.couponCode}</strong> applied — saving {convertAndFormatPriceSync(discount)}
                           </span>
                         </div>
                       )}

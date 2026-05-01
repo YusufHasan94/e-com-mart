@@ -1,6 +1,7 @@
 "use client"
 
 import { useCart } from "@/contexts/cart-context"
+import { useCurrency } from "@/contexts/currency-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -9,6 +10,7 @@ import Link from "next/link"
 
 export function CartPage() {
   const { state, updateQuantity, removeItem, clearCart } = useCart()
+  const { convertAndFormatPriceSync } = useCurrency()
 
   if (state.items.length === 0) {
     return (
@@ -64,9 +66,9 @@ export function CartPage() {
 
                       <div className="flex items-center gap-4">
                         {item.originalPrice && item.originalPrice > item.price && (
-                          <span className="text-muted-foreground line-through">${item.originalPrice.toFixed(2)}</span>
+                          <span className="text-muted-foreground line-through">{convertAndFormatPriceSync(item.originalPrice)}</span>
                         )}
-                        <span className="text-xl font-bold text-primary">${item.price.toFixed(2)}</span>
+                        <span className="text-xl font-bold text-primary">{convertAndFormatPriceSync(item.price)}</span>
                         {item.discount && <Badge variant="destructive">-{item.discount}%</Badge>}
                       </div>
 
@@ -90,7 +92,7 @@ export function CartPage() {
                         </div>
 
                         <div className="flex items-center gap-4">
-                          <span className="text-lg font-bold">${(item.price * item.quantity).toFixed(2)}</span>
+                          <span className="text-lg font-bold">{convertAndFormatPriceSync(item.price * item.quantity)}</span>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -117,7 +119,7 @@ export function CartPage() {
                 <div className="space-y-2">
                   <div className="flex justify-between">
                     <span>Subtotal ({state.itemCount} items)</span>
-                    <span>${state.total.toFixed(2)}</span>
+                    <span>{convertAndFormatPriceSync(state.total)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Shipping</span>
@@ -125,12 +127,12 @@ export function CartPage() {
                   </div>
                   <div className="flex justify-between">
                     <span>Tax</span>
-                    <span>${(state.total * 0.08).toFixed(2)}</span>
+                    <span>{convertAndFormatPriceSync(state.total * 0.08)}</span>
                   </div>
                   <div className="border-t pt-2">
                     <div className="flex justify-between text-lg font-bold">
                       <span>Total</span>
-                      <span className="text-primary">${(state.total * 1.08).toFixed(2)}</span>
+                      <span className="text-primary">{convertAndFormatPriceSync(state.total * 1.08)}</span>
                     </div>
                   </div>
                 </div>

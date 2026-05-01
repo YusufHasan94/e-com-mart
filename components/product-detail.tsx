@@ -10,6 +10,7 @@ import { useCart } from "@/contexts/cart-context"
 import { ProductGallery } from "@/components/product-gallery"
 import { ProductReviews } from "@/components/product-reviews"
 import { RelatedProducts } from "@/components/related-products"
+import { useCurrency } from "@/contexts/currency-context"
 
 interface ProductDetailProps {
   productId: string
@@ -76,6 +77,7 @@ export function ProductDetail({ productId }: ProductDetailProps) {
   const [selectedImage, setSelectedImage] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const { addItem } = useCart()
+  const { convertAndFormatPriceSync } = useCurrency()
 
   const product = getProductById(productId)
 
@@ -147,14 +149,14 @@ export function ProductDetail({ productId }: ProductDetailProps) {
           <div className="space-y-2">
             <div className="flex items-center gap-4">
               {product.discount > 0 && (
-                <span className="text-2xl text-muted-foreground line-through">${product.originalPrice}</span>
+                <span className="text-2xl text-muted-foreground line-through">{convertAndFormatPriceSync(product.originalPrice)}</span>
               )}
-              <span className="text-4xl font-bold text-primary">${product.salePrice}</span>
+              <span className="text-4xl font-bold text-primary">{convertAndFormatPriceSync(product.salePrice)}</span>
               {product.discount > 0 && <Badge variant="destructive">-{product.discount}%</Badge>}
             </div>
             {product.discount > 0 && (
               <p className="text-sm text-green-600">
-                You save ${(product.originalPrice - product.salePrice).toFixed(2)}
+                You save {convertAndFormatPriceSync(product.originalPrice - product.salePrice)}
               </p>
             )}
           </div>
@@ -196,7 +198,7 @@ export function ProductDetail({ productId }: ProductDetailProps) {
               </div>
               <Button size="lg" className="flex-1 gap-2" onClick={handleAddToCart}>
                 <ShoppingCart className="h-5 w-5" />
-                Add to Cart - ${(product.salePrice * quantity).toFixed(2)}
+                Add to Cart - {convertAndFormatPriceSync(product.salePrice * quantity)}
               </Button>
             </div>
 

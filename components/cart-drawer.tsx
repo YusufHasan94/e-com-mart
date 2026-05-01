@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useCart } from "@/contexts/cart-context"
+import { useCurrency } from "@/contexts/currency-context"
 import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react"
 import Link from "next/link"
 
@@ -14,6 +15,7 @@ interface CartDrawerProps {
 
 export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const { state, updateQuantity, removeItem } = useCart()
+  const { convertAndFormatPriceSync } = useCurrency()
 
   if (state.items.length === 0) {
     return (
@@ -103,17 +105,17 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                     <div className="flex items-center gap-2">
                       {item.originalPrice && item.originalPrice > item.price && (
                         <span className="text-xs text-muted-foreground line-through">
-                          ${item.originalPrice.toFixed(2)}
+                          {convertAndFormatPriceSync(item.originalPrice)}
                         </span>
                       )}
-                      <span className="text-sm font-bold text-primary">${item.price.toFixed(2)}</span>
+                      <span className="text-sm font-bold text-primary">{convertAndFormatPriceSync(item.price)}</span>
                       {item.discount && (
                         <Badge variant="destructive" className="text-xs">
                           -{item.discount}%
                         </Badge>
                       )}
                     </div>
-                    <span className="text-sm font-medium">${(item.price * item.quantity).toFixed(2)}</span>
+                    <span className="text-sm font-medium">{convertAndFormatPriceSync(item.price * item.quantity)}</span>
                   </div>
                 </div>
               </div>
@@ -124,7 +126,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         <div className="border-t p-4 space-y-4">
           <div className="flex items-center justify-between text-lg font-bold">
             <span>Total:</span>
-            <span className="text-primary">${state.total.toFixed(2)}</span>
+            <span className="text-primary">{convertAndFormatPriceSync(state.total)}</span>
           </div>
 
           <div className="space-y-2 flex flex-col gap-2">

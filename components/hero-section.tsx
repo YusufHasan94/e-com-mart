@@ -20,6 +20,9 @@ export function HeroSection() {
   const [sliders, setSliders] = useState<ApiSlider[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
+  const [bannerSliders, setBannerSliders] = useState<ApiSlider[]>([])
+  const [isBannerLoading, setIsBannerLoading] = useState(true)
+
   useEffect(() => {
     setIsLoading(true)
     apiService.getSliders()
@@ -30,6 +33,16 @@ export function HeroSection() {
       })
       .catch(console.error)
       .finally(() => setIsLoading(false))
+
+    setIsBannerLoading(true)
+    apiService.getSlidersByType('banner')
+      .then(res => {
+        if (res.success && res.data) {
+          setBannerSliders(res.data)
+        }
+      })
+      .catch(console.error)
+      .finally(() => setIsBannerLoading(false))
   }, [])
 
   return (
@@ -37,7 +50,7 @@ export function HeroSection() {
       <div className="container mx-auto px-3 sm:px-4 py-6 sm:py-8 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-6 gap-3 sm:gap-4 lg:gap-6 items-start">
 
-          <div className="lg:col-span-4">
+          <div className={bannerSliders.length > 0 || isBannerLoading ? "lg:col-span-4" : "lg:col-span-6"}>
             <div className="space-y-3 sm:space-y-4 lg:space-y-6">
 
               <div className="relative">
@@ -131,38 +144,36 @@ export function HeroSection() {
             </div>
           </div>
 
-          <div className="lg:col-span-2 space-y-3 sm:space-y-4 hidden lg:block">
-            {/* Top Offer Card */}
-            <Card className="relative overflow-hidden group h-[180px] lg:h-[200px] xl:h-[217px] shadow-lg rounded-lg border-0"
-              style={{
-                backgroundImage: 'url(/steam-gift-card-gaming.jpg)',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat'
-              }}>
-              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <div className="absolute bottom-3 left-3 right-3 lg:bottom-4 lg:left-4 lg:right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <h3 className="text-white font-semibold text-base lg:text-lg drop-shadow-lg">Steam Gift Cards</h3>
-                <p className="text-white/90 text-xs lg:text-sm drop-shadow-lg">Digital Gaming Credits</p>
-              </div>
-            </Card>
-
-            {/* Gaming Controller Card */}
-            <Card className="relative overflow-hidden group h-[180px] lg:h-[200px] xl:h-[217px] shadow-lg rounded-lg border-0"
-              style={{
-                backgroundImage: 'url(/epic-gaming-scene-with-futuristic-elements.jpg)',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat'
-              }}>
-              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <div className="absolute bottom-3 left-3 right-3 lg:bottom-4 lg:left-4 lg:right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <h3 className="text-white font-semibold text-base lg:text-lg drop-shadow-lg">Gaming Accessories</h3>
-                <p className="text-white/90 text-xs lg:text-sm drop-shadow-lg">Premium Gaming Gear</p>
-              </div>
-            </Card>
-
-          </div>
+          {(bannerSliders.length > 0 || isBannerLoading) && (
+            <div className="lg:col-span-2 space-y-3 sm:space-y-4 hidden lg:block">
+              {isBannerLoading ? (
+                <>
+                  <div className="h-[180px] lg:h-[200px] xl:h-[217px] shadow-lg rounded-lg border-0 bg-muted animate-pulse" />
+                  <div className="h-[180px] lg:h-[200px] xl:h-[217px] shadow-lg rounded-lg border-0 bg-muted animate-pulse" />
+                </>
+              ) : (
+                bannerSliders.slice(0, 2).map((banner) => (
+                  <Link key={banner.id} href={banner.link || `/sliders/${banner.id}`} className="block h-full cursor-pointer">
+                    <Card className="relative overflow-hidden group h-[180px] lg:h-[200px] xl:h-[217px] shadow-lg rounded-lg border-0"
+                      style={{
+                        backgroundImage: `url(${banner.image})`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                        backgroundRepeat: 'no-repeat'
+                      }}>
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="absolute bottom-3 left-3 right-3 lg:bottom-4 lg:left-4 lg:right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                        <h3 className="text-white font-semibold text-base lg:text-lg drop-shadow-lg">{banner.title}</h3>
+                        {banner.description && (
+                          <p className="text-white/90 text-xs lg:text-sm drop-shadow-lg line-clamp-2">{banner.description}</p>
+                        )}
+                      </div>
+                    </Card>
+                  </Link>
+                ))
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

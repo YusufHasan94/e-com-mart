@@ -11,6 +11,7 @@ interface CurrencyContextType {
     currencySymbol: string
     convertPrice: (amount: number) => Promise<number>
     formatPrice: (amount: number) => string
+    convertAndFormatPriceSync: (amount: number) => string
 }
 
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined)
@@ -108,6 +109,21 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         return `${symbol}${amount.toFixed(2)}`
     }, [selectedCurrency])
 
+    /**
+     * Synchronously converts the base USD price based on the selected currency's rate
+     * and formats it with the correct symbol.
+     */
+    const convertAndFormatPriceSync = useCallback((amount: number): string => {
+        if (!selectedCurrency || amount === 0) return formatPrice(amount)
+
+        if (selectedCurrency.is_default) return formatPrice(amount)
+
+        const rate = typeof selectedCurrency.rate === "number"
+            ? selectedCurrency.rate
+            : parseFloat(String(selectedCurrency.rate)) || 1
+        return formatPrice(amount * rate)
+    }, [selectedCurrency, formatPrice])
+
     const currencySymbol = selectedCurrency?.symbol ?? "$"
 
     return (
@@ -119,6 +135,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
             currencySymbol,
             convertPrice,
             formatPrice,
+            convertAndFormatPriceSync,
         }}>
             {children}
         </CurrencyContext.Provider>

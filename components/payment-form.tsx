@@ -2,12 +2,13 @@
 
 import type React from "react"
 import { useState, useEffect } from "react"
-import { useStripe, useElements, PaymentElement } from "@stripe/react-stripe-js"
+import { useStripe, useElements, CardElement, Elements } from "@stripe/react-stripe-js"
+import { getStripe } from "@/lib/stripe"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Card, CardContent } from "@/components/ui/card"
-import { CreditCard, Smartphone, Wallet, ArrowRight, Loader2, ArrowLeft, ShieldCheck } from "lucide-react"
+import { CreditCard, Smartphone, Wallet, ArrowRight, Loader2, ArrowLeft, ShieldCheck, Banknote } from "lucide-react"
 import { apiService, ApiPaymentMethod } from "@/lib/api-service"
 import { useAuth } from "@/contexts/auth-context"
 import { CryptomusPaymentForm } from "@/components/cryptomus-payment-form"
@@ -21,17 +22,25 @@ interface PaymentFormProps {
   clientSecret?: string
   amount: number
   currency?: string
+  sessionUuid?: string
+  token?: string
 }
 
-// ─── Inner form rendered inside <Elements> when Stripe is selected ───────────
+// ─── Inner Stripe card form ─────────────────────────────────────────────────
+// CardElement does NOT need a clientSecret upfront unlike PaymentElement.
+// On submit: fetch client_secret from backend, then confirmCardPayment.
 function StripeCardForm({
   onSubmit,
   onBack,
   paymentMethod,
+  sessionUuid,
+  token,
 }: {
   onSubmit: (data: any) => void
   onBack?: () => void
   paymentMethod: string
+  sessionUuid?: string
+  token?: string
 }) {
   const stripe = useStripe()
   const elements = useElements()
@@ -45,28 +54,52 @@ function StripeCardForm({
     setIsProcessing(true)
     setErrorMessage("")
 
-    // Confirm the payment with Stripe – this tokenises card details
-    const { error, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      redirect: "if_required",
-    })
-
-    if (error) {
-      setErrorMessage(error.message || "Payment failed. Please try again.")
+    const cardElement = elements.getElement(CardElement)
+    if (!cardElement) {
+      setErrorMessage("Card form not ready. Please refresh and try again.")
       setIsProcessing(false)
-    } else if (paymentIntent && paymentIntent.status === "succeeded") {
-      onSubmit({
-        paymentMethod,
-        stripePaymentIntentId: paymentIntent.id,
-        stripeStatus: paymentIntent.status,
+      return
+    }
+
+    try {
+      // Step 1: fetch client_secret from backend
+      let clientSecret = ""
+      if (sessionUuid && token) {
+        const res = await apiService.payCheckoutSession(token, sessionUuid, {
+          payment_method: paymentMethod,
+        })
+        console.log("[Stripe] payCheckoutSession response:", res)
+        clientSecret =
+          res.data?.payment?.client_secret ||
+          res.data?.client_secret ||
+          ""
+        if (!clientSecret) {
+          setErrorMessage(res.error || "Could not initialise payment. Please try again.")
+          setIsProcessing(false)
+          return
+        }
+      }
+
+      // Step 2: confirm the card payment
+      const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+        payment_method: { card: cardElement },
       })
-    } else {
-      // For test keys, still allow progression with payment intent ID
-      onSubmit({
-        paymentMethod,
-        stripePaymentIntentId: paymentIntent?.id,
-        stripeStatus: paymentIntent?.status,
-      })
+
+      if (error) {
+        console.error("[Stripe] confirmCardPayment error:", error)
+        setErrorMessage(error.message || "Payment failed. Please try again.")
+        setIsProcessing(false)
+      } else if (paymentIntent) {
+        onSubmit({
+          paymentMethod,
+          stripePaymentIntentId: paymentIntent.id,
+          stripeStatus: paymentIntent.status,
+        })
+      }
+    } catch (err: any) {
+      console.error("[Stripe] Unexpected error:", err)
+      setErrorMessage("An unexpected error occurred. Please try again.")
+      setIsProcessing(false)
     }
   }
 
@@ -75,12 +108,18 @@ function StripeCardForm({
       <div className="space-y-3">
         <Label className="text-sm font-medium">Card Details</Label>
         <div className="rounded-lg border bg-card p-4 shadow-sm">
-          <PaymentElement
+          <CardElement
             options={{
-              layout: "tabs",
-              defaultValues: {
-                billingDetails: { address: { country: "US" } },
+              style: {
+                base: {
+                  fontSize: "16px",
+                  color: "#1a1a1a",
+                  fontFamily: "Inter, system-ui, sans-serif",
+                  "::placeholder": { color: "#aab7c4" },
+                },
+                invalid: { color: "#fa755a" },
               },
+              hidePostalCode: false,
             }}
           />
         </div>
@@ -138,7 +177,8 @@ function FallbackPaymentForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
-        You selected <span className="font-semibold text-foreground">{methodName}</span>. You will be redirected to complete your payment after placing the order.
+        You selected <span className="font-semibold text-foreground">{methodName}</span>.
+        {paymentMethod === "cod" ? " You will pay with cash upon delivery of your order." : " You will be redirected to complete your payment after placing the order."}
       </div>
       <div className="flex gap-4">
         {onBack && (
@@ -164,9 +204,12 @@ export function PaymentForm({
   onBack,
   clientSecret,
   amount,
-  currency = "USD"
+  currency = "USD",
+  sessionUuid,
+  token: tokenProp,
 }: PaymentFormProps) {
-  const { token } = useAuth()
+  const { token: authToken } = useAuth()
+  const token = tokenProp || authToken
   const [paymentMethod, setPaymentMethod] = useState("")
   const [paymentMethods, setPaymentMethods] = useState<ApiPaymentMethod[]>([])
   const [methodDetails, setMethodDetails] = useState<any>(null)
@@ -184,6 +227,16 @@ export function PaymentForm({
             const countryMatch = !m.country || m.country === selectedCountry
             return isActive && countryMatch
           })
+          const hasCod = filtered.some((m: any) => m.code === "cod" || m.code.toLowerCase().includes("cash"))
+          if (!hasCod) {
+            filtered.push({
+              code: "cod",
+              name: "Cash on Delivery",
+              description: "Pay with cash upon delivery.",
+              is_active: true
+            })
+          }
+
           setPaymentMethods(filtered)
           if (filtered.length > 0) {
             setPaymentMethod(filtered[0].code)
@@ -261,7 +314,9 @@ export function PaymentForm({
                           ? <Wallet className="h-5 w-5" />
                           : method.code.toLowerCase().includes("apple")
                             ? <Smartphone className="h-5 w-5" />
-                            : <Wallet className="h-5 w-5" />}
+                            : method.code.toLowerCase() === "cod" || method.code.toLowerCase().includes("cash")
+                              ? <Banknote className="h-5 w-5 text-green-600" />
+                              : <Wallet className="h-5 w-5" />}
                       <Label htmlFor={method.code} className="flex-1 cursor-pointer font-medium">
                         {method.name}
                       </Label>
@@ -291,18 +346,17 @@ export function PaymentForm({
       )}
 
       {/* Stripe card form or fallback */}
-      {isStripeMethod && clientSecret ? (
-        <StripeCardForm
-          onSubmit={onSubmit}
-          onBack={onBack}
-          paymentMethod={paymentMethod}
-        />
-      ) : isStripeMethod && !clientSecret ? (
-        // clientSecret not yet ready – show a spinner
-        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Preparing secure payment form…
-        </div>
+      {isStripeMethod ? (
+        // CardElement works without a clientSecret upfront — secret is fetched on submit
+        <Elements stripe={getStripe()}>
+          <StripeCardForm
+            onSubmit={onSubmit}
+            onBack={onBack}
+            paymentMethod={paymentMethod}
+            sessionUuid={sessionUuid}
+            token={token || undefined}
+          />
+        </Elements>
       ) : isCryptomusMethod ? (
         <CryptomusPaymentForm
           amount={amount}

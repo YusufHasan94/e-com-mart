@@ -47,7 +47,7 @@ export function Header() {
   const router = useRouter()
   const { state, setOpenCartDrawer } = useCart()
   const { user, logout } = useAuth()
-  const { currencySymbol } = useCurrency()
+  const { currencies, selectedCurrency, setSelectedCurrency, isLoading, currencySymbol, convertAndFormatPriceSync } = useCurrency()
   const [apiSuggestions, setApiSuggestions] = useState<AppProduct[]>([])
   const [isSearching, setIsSearching] = useState(false)
 
@@ -240,7 +240,7 @@ export function Header() {
               </div>
               {product.salePrice && (
                 <div className="shrink-0 text-sm font-semibold text-primary">
-                  {currencySymbol}{typeof product.salePrice === 'number' ? product.salePrice.toFixed(2) : product.salePrice}
+                  {convertAndFormatPriceSync(product.salePrice)}
                 </div>
               )}
             </Link>

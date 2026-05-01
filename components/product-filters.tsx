@@ -8,7 +8,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Star, Search } from "lucide-react"
-import { useTheme } from "@/contexts/theme-context"
+import { useTheme } from "next-themes"
 import {
   apiService,
   ApiCategory,

@@ -4,6 +4,7 @@ import type React from "react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft, ArrowRight, Loader2, Bitcoin, ShieldCheck } from "lucide-react"
+import { useCurrency } from "@/contexts/currency-context"
 
 interface CryptomusPaymentFormProps {
     amount: number
@@ -22,6 +23,7 @@ export function CryptomusPaymentForm({
     onSubmit,
     onBack,
 }: CryptomusPaymentFormProps) {
+    const { convertAndFormatPriceSync } = useCurrency()
     const [isProcessing, setIsProcessing] = useState(false)
     const [errorMessage, setErrorMessage] = useState("")
 
@@ -79,11 +81,10 @@ export function CryptomusPaymentForm({
                 </div>
             </div>
 
-            {/* Amount display */}
             <div className="rounded-lg border p-4 flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Amount due</span>
                 <span className="font-semibold text-lg">
-                    {currency.toUpperCase()} {Number(amount).toFixed(2)}
+                    {convertAndFormatPriceSync(amount)}
                 </span>
             </div>
 

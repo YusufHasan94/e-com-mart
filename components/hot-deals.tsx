@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Star, ShoppingCart, Clock, ChevronRight, Sparkles } from "lucide-react"
 import { useCart } from "@/contexts/cart-context"
+import { useCurrency } from "@/contexts/currency-context"
 import Link from "next/link"
 import { useState, useEffect } from "react"
 
@@ -114,6 +115,7 @@ function CountdownTimer() {
 
 export function BestDeals() {
   const { addItem } = useCart()
+  const { convertAndFormatPriceSync } = useCurrency()
 
   const handleAddToCart = (product: any) => {
     addItem({
@@ -217,9 +219,11 @@ export function BestDeals() {
                             <span className="text-sm text-muted-foreground ml-1">({product.reviews} reviews)</span>
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            <span className="text-2xl font-bold text-primary">${product.salePrice.toFixed(2)}</span>
-                            <span className="text-lg text-muted-foreground line-through">${product.originalPrice.toFixed(2)}</span>
+                          <div className="flex items-center gap-3">
+                            <span className="text-2xl font-bold text-primary">{convertAndFormatPriceSync(product.salePrice)}</span>
+                            {product.originalPrice > product.salePrice && (
+                              <span className="text-lg text-muted-foreground line-through">{convertAndFormatPriceSync(product.originalPrice)}</span>
+                            )}
                           </div>
 
                           <div className="space-y-2">

@@ -22,6 +22,7 @@ interface CartState {
   itemCount: number
   couponCode: string | null
   discount: number
+  isLoaded: boolean
 }
 
 type CartAction =
@@ -58,14 +59,14 @@ function cartReducer(state: CartState, action: CartAction): CartState {
         const total = updatedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
         const itemCount = updatedItems.reduce((sum, item) => sum + item.quantity, 0)
 
-        return { items: updatedItems, total, itemCount, couponCode: state.couponCode, discount: state.discount }
+        return { items: updatedItems, total, itemCount, couponCode: state.couponCode, discount: state.discount, isLoaded: state.isLoaded }
       }
 
       const newItems = [...state.items, { ...action.payload, quantity: 1 }]
       const total = newItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
       const itemCount = newItems.reduce((sum, item) => sum + item.quantity, 0)
 
-      return { items: newItems, total, itemCount, couponCode: state.couponCode, discount: state.discount }
+      return { items: newItems, total, itemCount, couponCode: state.couponCode, discount: state.discount, isLoaded: state.isLoaded }
     }
 
     case "REMOVE_ITEM": {
@@ -73,7 +74,7 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       const total = newItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
       const itemCount = newItems.reduce((sum, item) => sum + item.quantity, 0)
 
-      return { items: newItems, total, itemCount, couponCode: state.couponCode, discount: state.discount }
+      return { items: newItems, total, itemCount, couponCode: state.couponCode, discount: state.discount, isLoaded: state.isLoaded }
     }
 
     case "UPDATE_QUANTITY": {
@@ -87,17 +88,17 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       const total = updatedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
       const itemCount = updatedItems.reduce((sum, item) => sum + item.quantity, 0)
 
-      return { items: updatedItems, total, itemCount, couponCode: state.couponCode, discount: state.discount }
+      return { items: updatedItems, total, itemCount, couponCode: state.couponCode, discount: state.discount, isLoaded: state.isLoaded }
     }
 
     case "CLEAR_CART":
-      return { items: [], total: 0, itemCount: 0, couponCode: null, discount: 0 }
+      return { items: [], total: 0, itemCount: 0, couponCode: null, discount: 0, isLoaded: state.isLoaded }
 
     case "LOAD_CART": {
       const total = action.payload.reduce((sum, item) => sum + item.price * item.quantity, 0)
       const itemCount = action.payload.reduce((sum, item) => sum + item.quantity, 0)
 
-      return { items: action.payload, total, itemCount, couponCode: state.couponCode, discount: state.discount }
+      return { items: action.payload, total, itemCount, couponCode: state.couponCode, discount: state.discount, isLoaded: true }
     }
 
     case "APPLY_COUPON":
@@ -118,6 +119,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     itemCount: 0,
     couponCode: null,
     discount: 0,
+    isLoaded: false,
   })
   const openCartDrawerCallbackRef = useRef<(() => void) | null>(null)
 
@@ -132,7 +134,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "LOAD_CART", payload: cartItems })
       } catch (error) {
         console.error("Failed to load cart from localStorage:", error)
+        dispatch({ type: "LOAD_CART", payload: [] })
       }
+    } else {
+      dispatch({ type: "LOAD_CART", payload: [] })
     }
 
     if (savedCoupon) {
@@ -147,17 +152,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // Save cart to localStorage whenever it changes
   useEffect(() => {
-    localStorage.setItem("cart", JSON.stringify(state.items))
-  }, [state.items])
+    if (state.isLoaded) {
+      localStorage.setItem("cart", JSON.stringify(state.items))
+    }
+  }, [state.items, state.isLoaded])
 
   // Save coupon to localStorage whenever it changes
   useEffect(() => {
-    if (state.couponCode && state.discount > 0) {
-      localStorage.setItem("cart_coupon", JSON.stringify({ code: state.couponCode, discount: state.discount }))
-    } else {
-      localStorage.removeItem("cart_coupon")
+    if (state.isLoaded) {
+      if (state.couponCode && state.discount > 0) {
+        localStorage.setItem("cart_coupon", JSON.stringify({ code: state.couponCode, discount: state.discount }))
+      } else {
+        localStorage.removeItem("cart_coupon")
+      }
     }
-  }, [state.couponCode, state.discount])
+  }, [state.couponCode, state.discount, state.isLoaded])
 
   const addItem = (item: Omit<CartItem, "quantity">) => {
     dispatch({ type: "ADD_ITEM", payload: item })

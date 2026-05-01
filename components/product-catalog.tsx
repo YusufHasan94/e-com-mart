@@ -7,10 +7,10 @@ import { ProductFilters } from "@/components/product-filters"
 import { ProductSort } from "@/components/product-sort"
 import { Button } from "@/components/ui/button"
 import { Filter, Grid, List } from "lucide-react"
-import { useTheme } from "@/contexts/theme-context"
+import { useTheme } from "next-themes"
 
 export function ProductCatalog() {
-  const { theme } = useTheme()
+  const { resolvedTheme: theme } = useTheme()
   const searchParams = useSearchParams()
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
   const [showFilters, setShowFilters] = useState(false)

@@ -3,10 +3,11 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Star, ShoppingCart, Monitor, Globe, Gamepad2, Layers } from "lucide-react"
+import { Star, ShoppingCart, Monitor, Globe, Gamepad2 } from "lucide-react"
 import Link from "next/link"
-import React from "react"
+import React, { useMemo } from "react"
 import { useCart } from "@/contexts/cart-context"
+import { useCurrency } from "@/contexts/currency-context"
 
 interface ProductCardHorizontalProps {
     product: {
@@ -33,6 +34,10 @@ interface ProductCardHorizontalProps {
 
 export function ProductCardHorizontal({ product, className = "" }: ProductCardHorizontalProps) {
     const { addItem } = useCart()
+    const { convertAndFormatPriceSync } = useCurrency()
+
+    const rawSalePrice = useMemo(() => typeof product.salePrice === 'number' ? product.salePrice : parseFloat(product.salePrice as string) || 0, [product.salePrice])
+    const rawOriginalPrice = useMemo(() => product.originalPrice || 0, [product.originalPrice])
 
     const handleAddToCart = (e: React.MouseEvent) => {
         e.preventDefault()
@@ -40,8 +45,8 @@ export function ProductCardHorizontal({ product, className = "" }: ProductCardHo
         addItem({
             id: product.id,
             title: product.title,
-            price: typeof product.salePrice === 'number' ? product.salePrice : parseFloat(product.salePrice as string) || 0,
-            originalPrice: product.originalPrice,
+            price: rawSalePrice,
+            originalPrice: rawOriginalPrice,
             image: product.image,
             category: product.category || "General",
             categoryId: product.categoryId,
@@ -119,12 +124,18 @@ export function ProductCardHorizontal({ product, className = "" }: ProductCardHo
 
                         {/* Price and Action Section */}
                         <div className="flex items-center justify-between mt-4">
-                            <div className="flex items-baseline gap-2">
-                                <span className="text-[12px] text-muted-foreground font-medium lowercase">from</span>
-                                <span className="text-2xl font-semibold text-foreground">${product.salePrice}</span>
-                                {product.originalPrice && (
-                                    <span className="text-[14px] text-muted-foreground/60 line-through font-medium ml-1">${product.originalPrice.toFixed(2)}</span>
-                                )}
+                            <div className="flex flex-col items-end gap-1">
+                                <span className="text-[14px] text-muted-foreground font-medium">from</span>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xl font-bold text-foreground hover:text-brand-500 transition-colors">
+                                        {convertAndFormatPriceSync(rawSalePrice)}
+                                    </span>
+                                    {rawOriginalPrice > 0 && (
+                                        <span className="text-[14px] text-muted-foreground/60 line-through font-medium ml-1">
+                                            {convertAndFormatPriceSync(rawOriginalPrice)}
+                                        </span>
+                                    )}
+                                </div>
                             </div>
 
                             <Button

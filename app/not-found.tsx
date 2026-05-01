@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Home, ArrowLeft, Search } from "lucide-react"
-import { useTheme } from "@/contexts/theme-context"
+import { useTheme } from "next-themes"
 
 export default function NotFound() {
   const router = useRouter()
-  const { theme } = useTheme()
+  const { resolvedTheme: theme } = useTheme()
 
   const handleGoBack = () => {
     if (window.history.length > 1) {
@@ -27,17 +27,15 @@ export default function NotFound() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col bg-background text-foreground transition-colors duration-300 ${
-      theme === 'dark' 
-        ? 'bg-gradient-to-br from-background via-background to-secondary/20' 
+    <div className={`min-h-screen flex flex-col bg-background text-foreground transition-colors duration-300 ${theme === 'dark'
+        ? 'bg-gradient-to-br from-background via-background to-secondary/20'
         : 'bg-gradient-to-br from-background via-background to-secondary/10'
-    }`}>
+      }`}>
       <div className="flex-1 flex items-center justify-center px-4 py-8">
-        <Card className={`w-full max-w-2xl mx-auto border-border/50 shadow-lg ${
-          theme === 'dark' 
-            ? 'bg-card/80 backdrop-blur-sm' 
+        <Card className={`w-full max-w-2xl mx-auto border-border/50 shadow-lg ${theme === 'dark'
+            ? 'bg-card/80 backdrop-blur-sm'
             : 'bg-card/90 backdrop-blur-sm'
-        }`}>
+          }`}>
           <CardContent className="p-8 sm:p-12 text-center">
             {/* 404 Illustration */}
             <div className="mb-8">
@@ -53,14 +51,14 @@ export default function NotFound() {
                 Page Not Found
               </h1>
               <p className="text-muted-foreground text-base sm:text-lg leading-relaxed">
-                Oops! The page you're looking for doesn't exist or has been moved. 
+                Oops! The page you're looking for doesn't exist or has been moved.
                 Don't worry, let's get you back on track.
               </p>
             </div>
 
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
-              <Button 
+              <Button
                 onClick={handleGoBack}
                 variant="default"
                 size="lg"
@@ -69,8 +67,8 @@ export default function NotFound() {
                 <ArrowLeft className="h-4 w-4" />
                 Go Back
               </Button>
-              
-              <Button 
+
+              <Button
                 onClick={handleGoHome}
                 variant="outline"
                 size="lg"
@@ -79,8 +77,8 @@ export default function NotFound() {
                 <Home className="h-4 w-4" />
                 Go Home
               </Button>
-              
-              <Button 
+
+              <Button
                 onClick={handleSearchProducts}
                 variant="outline"
                 size="lg"
@@ -97,19 +95,19 @@ export default function NotFound() {
                 Still having trouble? Try these:
               </p>
               <div className="flex flex-wrap justify-center gap-4 text-sm">
-                <button 
+                <button
                   onClick={() => router.push("/products")}
                   className="text-primary hover:text-primary/80 transition-colors underline"
                 >
                   View All Products
                 </button>
-                <button 
+                <button
                   onClick={() => router.push("/")}
                   className="text-primary hover:text-primary/80 transition-colors underline"
                 >
                   Homepage
                 </button>
-                <button 
+                <button
                   onClick={() => router.push("/cart")}
                   className="text-primary hover:text-primary/80 transition-colors underline"
                 >

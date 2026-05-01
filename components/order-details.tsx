@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/contexts/auth-context"
 import { apiService, ApiOrder } from "@/lib/api-service"
+import { useCurrency } from "@/contexts/currency-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
@@ -23,6 +24,7 @@ export function OrderDetails({ orderId }: OrderDetailsProps) {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const { token } = useAuth()
+    const { convertAndFormatPriceSync } = useCurrency()
     const router = useRouter()
 
     useEffect(() => {
@@ -102,12 +104,13 @@ export function OrderDetails({ orderId }: OrderDetailsProps) {
     })
 
     const formatNumber = (val: any) => {
-        if (typeof val === 'number') return val.toFixed(2)
-        if (typeof val === 'string') {
-            const num = parseFloat(val.replace(/[^0-9.]/g, ''))
-            return isNaN(num) ? "0.00" : num.toFixed(2)
+        let num = 0
+        if (typeof val === 'number') num = val
+        else if (typeof val === 'string') {
+            num = parseFloat(val.replace(/[^0-9.]/g, ''))
+            if (isNaN(num)) num = 0
         }
-        return "0.00"
+        return convertAndFormatPriceSync(num)
     }
 
     const getItemName = (item: any) => {
@@ -185,14 +188,14 @@ export function OrderDetails({ orderId }: OrderDetailsProps) {
                                                     Seller: {item.seller_name || item.seller?.store_name || "GameHub Store"}
                                                 </p>
                                                 <div className="flex gap-3 text-[12px] font-medium pt-0.5">
-                                                    <span className="text-green-600">Seller Net: ${formatNumber(item.seller_net || (Number(item.price || 0) * 0.9))}</span>
-                                                    <span className="text-red-500">Platform Fee: ${formatNumber(item.platform_fee || (Number(item.price || 0) * 0.1))}</span>
+                                                    <span className="text-green-600">Seller Net: {formatNumber(item.seller_net || (Number(item.price || 0) * 0.9))}</span>
+                                                    <span className="text-red-500">Platform Fee: {formatNumber(item.platform_fee || (Number(item.price || 0) * 0.1))}</span>
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="text-right pt-1 text-[15px]">${formatNumber(item.price)}</div>
+                                        <div className="text-right pt-1 text-[15px]">{formatNumber(item.price)}</div>
                                         <div className="text-center pt-1 text-[15px]">{item.quantity}</div>
-                                        <div className="text-right pt-1 font-semibold text-[15px]">${formatNumber(item.subtotal || item.total)}</div>
+                                        <div className="text-right pt-1 font-semibold text-[15px]">{formatNumber(item.subtotal || item.total)}</div>
                                     </div>
                                     <div className="text-[13px] text-muted-foreground bg-muted/20 p-2 px-3 rounded">
                                         Delivery: <span className="text-foreground/80">{item.delivery?.[0]?.method || 'Auto'}</span> | Status: <span className="text-foreground/80">{item.delivery?.[0]?.status || 'Pending'}</span>
@@ -205,22 +208,22 @@ export function OrderDetails({ orderId }: OrderDetailsProps) {
                         <div className="bg-muted/10 border-t py-4 px-6 flex flex-col items-end space-y-2">
                             <div className="grid grid-cols-2 gap-x-24 text-[15px]">
                                 <span className="text-muted-foreground">Subtotal</span>
-                                <span className="text-right font-bold text-foreground/80">${formatNumber(order.subtotal || 0)}</span>
+                                <span className="text-right font-bold text-foreground/80">{formatNumber(order.subtotal || 0)}</span>
                             </div>
                             {/* If there are more cost components, they can be added here */}
                             <div className="grid grid-cols-2 gap-x-24 text-[15px]">
                                 <span className="text-muted-foreground font-medium">Discount</span>
-                                <span className="text-right font-medium text-red-500">-${formatNumber(order.discount || 0)}</span>
+                                <span className="text-right font-medium text-red-500">-{formatNumber(order.discount || 0)}</span>
                             </div>
                             {Number(order.tax_amount) > 0 && (
                                 <div className="grid grid-cols-2 gap-x-24 text-[15px]">
                                     <span className="text-muted-foreground font-medium">Tax</span>
-                                    <span className="text-right font-medium text-foreground/80">${formatNumber(order.tax_amount)}</span>
+                                    <span className="text-right font-medium text-foreground/80">{formatNumber(order.tax_amount)}</span>
                                 </div>
                             )}
                             <div className="grid grid-cols-2 gap-x-24 text-[15px]">
                                 <span className="font-medium">Total</span>
-                                <span className="text-right font-bold text-primary">${formatNumber(order.total_amount || order.total || 0)}</span>
+                                <span className="text-right font-bold text-primary">{formatNumber(order.total_amount || order.total || 0)}</span>
                             </div>
                         </div>
                     </div>
